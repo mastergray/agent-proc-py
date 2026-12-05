@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init"}
+not valid JSON
+{"type":"assistant","message":{"content":[{"type":"text","text":"draft 😀"},{"type":"tool_use","name":"ignored"}]}}
+{"type":"result","subtype":"success","result":"final 😀"}
