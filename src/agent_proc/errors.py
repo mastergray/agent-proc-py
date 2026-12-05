@@ -2,7 +2,7 @@
 
 from .agent.errors import AgentProcError
 from .prompt.errors import LLMPromptError
-from .runner.errors import LLMRunnerError
+from .runners.errors import LLMRunnerError
 from .template.errors import LLMPromptTemplateError
 from .token_metric.errors import LLMTokenMetricError
 

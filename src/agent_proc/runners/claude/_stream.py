@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import cast
 
-from ..runner import LLMRunnerStreamHandler
-from ..runner._stream import _json_object, _JsonLineSession
+from .._stream import _json_object, _JsonLineSession
+from ..types import LLMRunnerStreamHandler
 from .types import ClaudeRunnerEvent
 
 

@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, serial or concurrent agent workflows, and buffered and streaming execution with Claude Code and Codex. See the [roadmap](docs/ROADMAP.md) for milestones.
+Agent Proc is a Python library for composing prompts, running command-line LLMs, and routing work to named agents. Use its prompt builder and runners on their own, or build serial or concurrent workflows on Hive Queue. Claude Code and Codex both support buffered and streaming output. See the [roadmap](docs/ROADMAP.md) for milestones.
 
 ## Install the release candidate
 
@@ -247,13 +247,13 @@ The default suite uses fake runner responses and controlled local child commands
 
 ### Source layout
 
-Import from `agent_proc` in application code. The folders below group class implementation, supporting types, and component-specific errors without changing those imports.
+Import from `agent_proc` in application code. The runner classes and their types are also available from `agent_proc.runners`. The folders below group implementation and supporting types by responsibility.
 
 | Package | Implementation and supporting files |
 | --- | --- |
 | `agent/` | Agent registration in `agent.py`; configuration and context in `types.py`. |
-| `runner/` | Runner in `runner.py`; configuration, results, and common events in `types.py`; private subprocess handling and stream decoding in `_process.py` and `_stream.py`. |
-| `claude/`, `codex/` | Each adapter's command profile, configuration and event types, and private parsing rules. |
+| `runners/` | Base runner in `runner.py`; configuration, results, and common events in `types.py`; subprocess handling and stream decoding in `_process.py` and `_stream.py`. |
+| `runners/claude/`, `runners/codex/` | Each adapter's command profile, configuration and event types, and private parsing rules. |
 | `prompt/` | The chainable builder and cache in `prompt.py`; options and runner interface in `types.py`; deferred prompt sources and operations in `_operations.py`. |
 | `template/`, `token_metric/` | Literal placeholder replacement and token-budget measurement. |
 

@@ -1,6 +1,6 @@
 """Shared public runner event types."""
 
-from .runner.types import (
+from .runners.types import (
     LLMRunnerOutputEvent,
     LLMRunnerOutputStream,
     LLMRunnerStreamEvent,

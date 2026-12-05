@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..runner import LLMRunnerConfig, LLMRunnerStreamEvent
+from ..types import LLMRunnerConfig, LLMRunnerStreamEvent
 
 
 @dataclass(frozen=True, slots=True)

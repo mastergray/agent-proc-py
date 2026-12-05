@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Self
 
-from ..runner import LLMRunnerResult, LLMRunnerRunConfig
+from ..runners import LLMRunnerResult, LLMRunnerRunConfig
 from ..template import LLMPromptTemplateOptions
 from ._operations import (
     _identity,

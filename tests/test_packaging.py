@@ -13,6 +13,17 @@ class PackageSmokeTests(unittest.TestCase):
         self.assertEqual(import_module("agent_proc").__name__, "agent_proc")
         self.assertTrue(resources.files("agent_proc").joinpath("py.typed").is_file())
 
+    def test_runner_namespace_reexports_the_package_root_api(self) -> None:
+        package = import_module("agent_proc")
+        runners = import_module("agent_proc.runners")
+        for name in (
+            "LLMRunner", "LLMRunnerConfig", "LLMRunnerRunConfig", "LLMRunnerResult",
+            "ClaudeRunner", "ClaudeRunnerConfig", "ClaudeRunnerEvent",
+            "CodexRunner", "CodexRunnerConfig", "CodexRunnerEvent",
+        ):
+            with self.subTest(name=name):
+                self.assertIs(getattr(runners, name), getattr(package, name))
+
     def test_hive_queue_dependency_is_the_released_revision(self) -> None:
         (dependency,) = distribution("agent-proc-py").requires or []
         name, url = map(str.strip, dependency.split("@", 1))

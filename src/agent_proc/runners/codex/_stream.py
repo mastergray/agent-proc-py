@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ..runner import LLMRunnerStreamHandler
-from ..runner._stream import _json_object, _JsonLineSession
+from .._stream import _json_object, _JsonLineSession
+from ..types import LLMRunnerStreamHandler
 from .types import CodexRunnerEvent
 
 

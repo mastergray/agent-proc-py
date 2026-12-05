@@ -8,7 +8,7 @@ from typing import Self
 from hive_queue import HiveQueue, HiveQueueConfig, HiveQueueWorkerContext
 
 from ..prompt import LLMPrompt
-from ..runner import LLMRunner
+from ..runners import LLMRunner
 from .errors import AgentProcError
 from .types import AgentContext, AgentFunction, AgentProcConfig
 

@@ -9,7 +9,7 @@ from typing import TypeAlias
 from hive_queue import HiveQueueConfig, HiveQueueTask, HiveQueueWorkerContext
 
 from ..prompt import LLMPrompt
-from ..runner import LLMRunner
+from ..runners import LLMRunner
 
 
 @dataclass(slots=True)

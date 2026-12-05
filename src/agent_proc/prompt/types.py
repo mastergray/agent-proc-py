@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from os import PathLike
 from typing import Protocol, TypeAlias
 
-from ..runner import LLMRunnerResult, LLMRunnerRunConfig
+from ..runners import LLMRunnerResult, LLMRunnerRunConfig
 from ..template.types import TemplateValue
 
 

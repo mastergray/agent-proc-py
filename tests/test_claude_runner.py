@@ -25,7 +25,7 @@ class ClaudeRunnerTests(unittest.IsolatedAsyncioTestCase):
             capture.stdout.extend(b"reply\n")
             capture.returncode = 0
 
-        with patch("agent_proc.runner.runner.capture_process", new=fake_capture):
+        with patch("agent_proc.runners.runner.capture_process", new=fake_capture):
             result = await runner.run("hello")
         self.assertEqual(result, api.LLMRunnerResult("reply\n", ""))
 
