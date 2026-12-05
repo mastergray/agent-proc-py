@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"test-thread"}
+not valid JSON
+{"type":"item.started","item":{"type":"agent_message","text":"not finished"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"draft 🐍"}}
+{"type":"item.completed","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"final "},{"type":"output_text","text":"🐍"}]}}
+{"type":"item.completed","item":{"type":"message","role":"user","content":[{"text":"not an answer"}]}}
+{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":3}}
