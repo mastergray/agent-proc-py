@@ -26,6 +26,10 @@ Codex CLI `0.172.0` passed buffered and structured smoke requests using the requ
 
 The suite exercises overlapping agent calls with a hard two-slot limit and one shared streaming runner with isolated callbacks. It also verifies that a subprocess timeout halts dispatch, leaves its peer running, and lets the queue restart only after the peer exits following cancellation. Prompt tests cover overlapping edits and cache reset without introducing a second scheduler.
 
+## Release candidate qualification
+
+The independent consumer pins `agent-proc-py==0.9.0`, uses only package-root imports, and runs a mocked planner-to-reviewer workflow from an empty working directory. It was installed from the candidate wheel on Linux with Python 3.11 and 3.12. Both installs resolved Hive Queue from the exact Git commit in the package metadata, also declared as a constraint for `uv`. No live model calls are needed for this gate.
+
 ## How we test each layer
 
 - **Mock LLM responses** to test prompt composition, runner injection, delegation, retries, and halt values without depending on model behavior.

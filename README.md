@@ -2,6 +2,20 @@
 
 A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, serial or concurrent agent workflows, and buffered and streaming execution with Claude Code and Codex. See the [roadmap](docs/ROADMAP.md) for milestones.
 
+## Install the release candidate
+
+The `0.9.0` candidate requires Python 3.11 or newer and targets POSIX. The release checks cover Linux on Python 3.11 and 3.12. Windows launchers are outside this candidate's support scope.
+
+Install the wheel from the directory containing it. The distribution is named `agent-proc-py`, and its Python import is `agent_proc`.
+
+```sh
+python -m pip install ./agent_proc_py-0.9.0-py3-none-any.whl
+```
+
+Installation requires Git and access to the pinned Hive Queue repository. Once installed, prompt, queue, and fake-runner workflows work offline. The Claude and Codex adapters also need the corresponding authenticated CLI for live requests. See the [changelog](CHANGELOG.md) for the candidate's scope.
+
+When using `uv` to resolve this wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `0.9.0` and supplies a matching `constraints.txt`.
+
 ## Example without an LLM
 
 This runs a planner-to-reviewer workflow with a fake runner. It uses the same agent and prompt APIs as a CLI-backed workflow, without invoking an external command.
