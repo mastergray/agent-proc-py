@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds buffered Claude execution. v0.3.0 adds raw streaming and Claude structured events. The Codex adapter remains a later milestone.
+**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds buffered Claude execution. v0.3.0 adds raw streaming and Claude structured events. v0.4.0 adds buffered and structured Codex execution.
 
 Port `ctg-ai-agent-proc` as a typed Python library with three layers. **Runners** invoke an LLM CLI and handle subprocess I/O. **Prompts** lazily build text for a runner. **Agent Proc** binds named agents to runners and prompts and delegates scheduling to `hive-queue-py`.
 
@@ -17,8 +17,8 @@ See the [roadmap](ROADMAP.md) for version milestones through `1.0.0`.
 
 | Layer | Proposed public surface |
 | --- | --- |
-| Runner | `LLMRunner`, `ClaudeRunner`, `ClaudeRunnerConfig`, `LLMRunnerConfig`, `LLMRunnerRunConfig`, `LLMRunnerResult`, and `LLMRunnerError`. `CodexRunner` is planned for a later milestone. |
-| Streaming | `LLMRunnerStreamEvent`, `LLMRunnerOutputEvent`, `ClaudeRunnerEvent`, `LLMRunnerStreamMode`, `LLMRunnerOutputStream`, and `LLMRunnerStreamHandler`. `CodexRunnerEvent` is planned for a later milestone. |
+| Runner | `LLMRunner`, `ClaudeRunner`, `ClaudeRunnerConfig`, `CodexRunner`, `CodexRunnerConfig`, `LLMRunnerConfig`, `LLMRunnerRunConfig`, `LLMRunnerResult`, and `LLMRunnerError` |
+| Streaming | `LLMRunnerStreamEvent`, `LLMRunnerOutputEvent`, `ClaudeRunnerEvent`, `CodexRunnerEvent`, `LLMRunnerStreamMode`, `LLMRunnerOutputStream`, and `LLMRunnerStreamHandler` |
 | Token measurement | `LLMTokenMetric`, `LLMTokenMetricError` |
 | Prompts | `LLMPrompt`, `LLMPromptOptions`, `LLMPromptTemplate`, `LLMPromptTemplateConfig`, `LLMPromptTemplateOptions`, and the distinct prompt and template error classes |
 | Orchestration | `AgentProc`, `AgentProcConfig`, `AgentContext`, `AgentFunction`, `AgentProcError` |
@@ -50,10 +50,10 @@ Support `init(...)` class factories where the corresponding TypeScript class has
 
 `ClaudeRunner` defaults to command `claude`. The buffered and raw profiles use `--safe-mode --print --output-format text`. Structured mode uses `--safe-mode --print --output-format stream-json --verbose`. `ClaudeRunnerConfig.model` optionally adds `--model` with a nonempty alias or ID before constructor and per-run args. Omitting it defers to CLI model selection. The adapter puts an option terminator immediately before the final prompt so prompt text starting with a hyphen stays positional.
 
-The eventual `CodexRunner` defaults to `codex`. Both adapters will own their structured-mode argv separately from plain text. Preserve the argv order for supported CLI versions and freeze tested profiles in fixtures. The source checkout's historical vendor flags are not a compatibility claim for every CLI version.
+`CodexRunner` defaults to `codex` and uses `exec --ephemeral --sandbox read-only --color never` for buffered and raw output. Structured mode adds `--json` after `exec`. `CodexRunnerConfig.model` optionally adds `--model` before constructor and per-run args. The adapter preserves the CLI's configured approval rules and puts an option terminator before the final prompt. Both adapters have separate structured-mode profiles. The source checkout's historical vendor flags are not a compatibility claim for every CLI version.
 
 - **Raw mode** emits `LLMRunnerOutputEvent` values with source runner name, stream name (`stdout` or `stderr`), and a text chunk. Chunk boundaries and relative ordering across pipes are not contractual.
-- **Events mode** lets vendor adapters select their structured CLI modes and parse newline-delimited JSON. A generic runner without a parser still returns captured output but does not synthesize events. Buffer incomplete lines across reads, account for the last line without a newline, and ignore malformed lines as events without losing raw diagnostics. Claude emits typed events with original payload and optional event type. On success, prefer the Claude result event's text, then the last assistant text, then raw stdout. Failure always keeps the raw captured stdout and stderr.
+- **Events mode** lets vendor adapters select their structured CLI modes and parse newline-delimited JSON. A generic runner without a parser still returns captured output but does not synthesize events. Buffer incomplete lines across reads, account for the last line without a newline, and ignore malformed lines as events without losing raw diagnostics. Claude and Codex emit typed events with original payload and optional event type. On success, Claude prefers the result event's text, then the last assistant text, then raw stdout. Codex prefers the latest completed assistant item, then raw stdout. Failure always keeps raw captured stdout and stderr.
 - Both modes retain the final result and stderr. Track parser and accumulation state per invocation so a reused runner cannot mix simultaneous runs. `source` is the concrete runner class name unless overridden by a subclass.
 - Use a synchronous `on_stream(event)` observer. Observer exceptions cannot kill the subprocess or change its final output. Applications that need asynchronous work can hand off events themselves. Do not promise callback backpressure.
 

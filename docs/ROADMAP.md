@@ -18,6 +18,10 @@ Claude Code `2.1.336` passed the buffered smoke test and the two-agent planner-t
 
 The structured streaming smoke test also passed on Claude Code `2.1.336` using `sonnet`. It verified that the CLI emitted typed assistant and result events and that the adapter returned the final answer as text. The test used the same tool restrictions and process limits as the buffered checks.
 
+## Codex qualification
+
+Codex CLI `0.172.0` passed buffered and structured smoke requests using the requested model ID `gpt-6-luna`. The tests ran with the read-only profile in a temporary directory, with a finite deadline. The structured check saw both a completed item and a completed turn and returned the final answer as text.
+
 ## How we test each layer
 
 - **Mock LLM responses** to test prompt composition, runner injection, delegation, retries, and halt values without depending on model behavior.

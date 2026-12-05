@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, buffered and streaming command execution, serial agent workflows, and Claude Code. The Codex adapter is a later milestone in the [roadmap](docs/ROADMAP.md).
+A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, serial agent workflows, and buffered and streaming execution with Claude Code and Codex. See the [roadmap](docs/ROADMAP.md) for milestones.
 
 ## Example without an LLM
 
@@ -79,12 +79,28 @@ The opt-in checks make three short calls, including a two-agent workflow. They u
 AGENT_PROC_LIVE_CLAUDE=1 python -m unittest discover -s tests -p 'test_claude_live.py' -v
 ```
 
+## Run with Codex Luna
+
+`CodexRunner` uses the installed, authenticated Codex CLI. It runs `codex exec` with a read-only sandbox, no persisted session, and no ANSI color by default. Use `model="gpt-6-luna"` to select GPT-6 Luna, or omit `model` to let the CLI select it. [Codex non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) · [OpenAI model catalog](https://developers.openai.com/api/docs/models)
+
+```python
+from agent_proc import CodexRunner, CodexRunnerConfig
+
+runner = CodexRunner(CodexRunnerConfig(model="gpt-6-luna", timeout_ms=45_000))
+```
+
+The opt-in check makes two short requests, one buffered and one structured, from a temporary directory. It can consume Codex usage and does not run by default. Set `AGENT_PROC_CODEX_MODEL` to override the test model.
+
+```sh
+AGENT_PROC_LIVE_CODEX=1 python -m unittest discover -s tests -p 'test_codex_live.py' -v
+```
+
 ## Stream output
 
 By default, `run()` waits for the subprocess to exit and returns its captured output. Set `stream_output=True` to observe progress before then. You still get a final `LLMRunnerResult`, and the same deadline and per-stream byte caps apply.
 
 - **Raw mode** is the default when streaming is enabled. The observer receives `LLMRunnerOutputEvent` values with a `stream` name and a decoded text `chunk`. Chunk boundaries can vary.
-- **Structured mode** uses `stream_mode="events"` with an adapter that supports it. Claude emits `ClaudeRunnerEvent` values with an optional `type` and original JSON `payload`. Stderr is still captured in the final result. The final answer is returned as `result` when Claude supplies it.
+- **Structured mode** uses `stream_mode="events"` with an adapter that supports it. Claude and Codex emit `ClaudeRunnerEvent` and `CodexRunnerEvent` values with an optional `type` and original JSON `payload`. Stderr is still captured in the final result. Codex uses the text of the last completed assistant message as `result`; if none is recognized, it returns raw stdout instead.
 
 ```python
 from agent_proc import ClaudeRunner, ClaudeRunnerEvent, LLMRunnerRunConfig, LLMRunnerStreamEvent

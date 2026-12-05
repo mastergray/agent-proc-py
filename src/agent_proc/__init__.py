@@ -2,6 +2,7 @@
 
 from .agent import AgentContext, AgentFunction, AgentProc, AgentProcConfig
 from .claude import ClaudeRunner, ClaudeRunnerConfig, ClaudeRunnerEvent
+from .codex import CodexRunner, CodexRunnerConfig, CodexRunnerEvent
 from .errors import AgentProcError, LLMPromptError, LLMPromptTemplateError, LLMRunnerError, LLMTokenMetricError
 from .events import (
     LLMRunnerOutputEvent, LLMRunnerOutputStream, LLMRunnerStreamEvent, LLMRunnerStreamHandler, LLMRunnerStreamMode,
@@ -20,6 +21,9 @@ __all__ = [
     "ClaudeRunner",
     "ClaudeRunnerConfig",
     "ClaudeRunnerEvent",
+    "CodexRunner",
+    "CodexRunnerConfig",
+    "CodexRunnerEvent",
     "LLMPrompt",
     "LLMPromptError",
     "LLMPromptOptions",

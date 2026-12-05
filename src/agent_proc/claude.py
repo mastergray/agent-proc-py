@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-import json
 from typing import Self, cast
 
 from .errors import LLMRunnerError
 from .events import (
-    LLMRunnerOutputStream, LLMRunnerStreamEvent, LLMRunnerStreamHandler, LLMRunnerStreamMode, _StreamSession,
+    LLMRunnerStreamEvent, LLMRunnerStreamHandler, LLMRunnerStreamMode, _JsonLineSession, _StreamSession, _json_object,
 )
 from .runner import LLMRunner, LLMRunnerConfig, _copy_args
 
@@ -64,12 +63,11 @@ class ClaudeRunner(LLMRunner):
         return "--", prompt
 
 
-class _ClaudeEventSession(_StreamSession):
+class _ClaudeEventSession(_JsonLineSession):
     """Incrementally parse stdout JSON lines for one Claude invocation."""
 
     def __init__(self, source: str, handler: LLMRunnerStreamHandler | None) -> None:
         super().__init__(source, handler)
-        self._pending = ""
         self._assistant: str | None = None
         self._final: str | None = None
 
@@ -78,38 +76,20 @@ class _ClaudeEventSession(_StreamSession):
             return self._final
         return self._assistant if self._assistant is not None else stdout
 
-    def _receive_text(self, stream: LLMRunnerOutputStream, text: str, raw: bytes, final: bool) -> None:
-        # Structured events are on stdout. Stderr is still captured by the runner.
-        if stream != "stdout":
-            return
-        lines = (self._pending + text).split("\n")
-        self._pending = "" if final else lines.pop()
-        for line in lines:
-            self._parse_line(line)
-
-    def _parse_line(self, line: str) -> None:
-        if not line.strip():
-            return
-        try:
-            payload: object = json.loads(line)
-        except (ValueError, RecursionError):
-            return
-
-        event_type: str | None = None
-        if isinstance(payload, dict):
-            raw_type: object = payload.get("type")
-            event_type = raw_type if isinstance(raw_type, str) else None
-            if event_type == "result":
-                final_text: object = payload.get("result")
+    def _receive_payload(self, payload: object, kind: str | None) -> None:
+        record = _json_object(payload)
+        if record is not None:
+            if kind == "result":
+                final_text = record.get("result")
                 if isinstance(final_text, str):
                     self._final = final_text
-            elif event_type == "assistant":
-                text = _assistant_text(payload.get("message"))
+            elif kind == "assistant":
+                text = _assistant_text(record.get("message"))
                 if text:
                     self._assistant = text
 
         # Determine the final-result candidate before exposing the payload to observers.
-        self._emit(ClaudeRunnerEvent(self._source, payload, event_type, raw=payload))
+        self._emit(ClaudeRunnerEvent(self._source, payload, kind, raw=payload))
 
 
 def _assistant_text(message: object) -> str:
