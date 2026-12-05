@@ -1,6 +1,6 @@
 """Contract checks intended to run against the release-candidate wheel."""
 
-from importlib.metadata import version
+from importlib.metadata import distribution, version
 import json
 from pathlib import Path
 import shutil
@@ -21,6 +21,11 @@ class ReleaseCandidateTests(unittest.TestCase):
         metadata = tomllib.loads((_CONSUMER / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(metadata["project"]["dependencies"], ["agent-proc-py==0.9.0"])
         self.assertEqual(version("agent-proc-py"), "0.9.0")
+
+    def test_consumer_constraint_matches_installed_git_pin(self) -> None:
+        constraints = (_CONSUMER / "constraints.txt").read_text(encoding="utf-8")
+        (installed_pin,) = distribution("agent-proc-py").requires or []
+        self.assertEqual(constraints.strip().split(), installed_pin.split())
 
     def test_package_root_exports_public_contract(self) -> None:
         expected = {
