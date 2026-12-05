@@ -1,67 +1,16 @@
-"""Named-agent registration and worker context on top of Hive Queue."""
+"""Named-agent registration on top of Hive Queue."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, MutableMapping
-from dataclasses import dataclass, field
-from typing import Self, TypeAlias
+from collections.abc import MutableMapping
+from typing import Self
 
-from hive_queue import HiveQueue, HiveQueueConfig, HiveQueueTask, HiveQueueWorkerContext
+from hive_queue import HiveQueue, HiveQueueConfig, HiveQueueWorkerContext
 
+from ..prompt import LLMPrompt
+from ..runner import LLMRunner
 from .errors import AgentProcError
-from .prompt import LLMPrompt
-from .runner import LLMRunner
-
-
-@dataclass(slots=True)
-class AgentProcConfig(HiveQueueConfig):
-    """Hive Queue dispatch options plus shared runner and prompt registries."""
-
-    runners: MutableMapping[str, LLMRunner] = field(default_factory=dict)
-    prompts: MutableMapping[str, LLMPrompt] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class AgentContext:
-    """Agent-specific metadata and the callbacks for its current queue task."""
-
-    agent_id: str
-    runner_id: str
-    runner: LLMRunner
-    _worker: HiveQueueWorkerContext
-    _lookup_prompt: Callable[[str], LLMPrompt]
-
-    @property
-    def task(self) -> HiveQueueTask:
-        """Return the task as delivered by Hive Queue."""
-        return self._worker.task
-
-    def get_prompt(self, prompt_id: str) -> LLMPrompt:
-        """Return a registered prompt by ID."""
-        return self._lookup_prompt(prompt_id)
-
-    async def send(self, to: str, data: object) -> None:
-        """Delegate a new task to a named agent or worker."""
-        await self._worker.send(to, data)
-
-    def done(self) -> None:
-        """Complete the current task and let the queue continue."""
-        self._worker.done()
-
-    async def halt(self, value: object) -> None:
-        """Complete the current task and stop new queue dispatch."""
-        await self._worker.halt(value)
-
-    def get_env(self) -> object:
-        """Read the shared queue environment."""
-        return self._worker.get_env()
-
-    def set_env(self, updater: Callable[[object], object]) -> None:
-        """Replace the shared environment using a synchronous updater."""
-        self._worker.set_env(updater)
-
-
-AgentFunction: TypeAlias = Callable[[AgentContext], Awaitable[None]]
+from .types import AgentContext, AgentFunction, AgentProcConfig
 
 
 class AgentProc(HiveQueue):

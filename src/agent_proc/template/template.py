@@ -2,34 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 import re
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Self, TypeAlias
+from typing import Self
 
 from .errors import LLMPromptTemplateError
-
-
-TemplateValue: TypeAlias = str | int | float
-_DEFAULT_DELIMITER = ("[[", "]]")
-
-
-@dataclass(frozen=True, slots=True)
-class LLMPromptTemplateOptions:
-    """Rendering options for applying a template in a prompt pipeline."""
-
-    delimiter: tuple[str, str] = _DEFAULT_DELIMITER
-    strict: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class LLMPromptTemplateConfig:
-    """Values and rendering options for a standalone template."""
-
-    values: Mapping[str, TemplateValue] = field(default_factory=dict)
-    delimiter: tuple[str, str] = _DEFAULT_DELIMITER
-    strict: bool = True
+from .types import _DEFAULT_DELIMITER, LLMPromptTemplateConfig, TemplateValue
 
 
 class LLMPromptTemplate:
@@ -56,6 +35,7 @@ class LLMPromptTemplate:
         self._values: Mapping[str, TemplateValue] = MappingProxyType(values)
         self._strict = config.strict
         opening, closing = delimiter
+        # Delimiters are literals. Only the text between them is captured as a key.
         self._pattern = re.compile(re.escape(opening) + "(.*?)" + re.escape(closing), re.DOTALL)
 
     @classmethod

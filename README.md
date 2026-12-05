@@ -16,6 +16,10 @@ Installation requires Git and access to the pinned Hive Queue repository. Once i
 
 When using `uv` to resolve this wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `0.9.0` and supplies a matching `constraints.txt`.
 
+## How it fits together
+
+You can use any layer independently. A template substitutes values in a string. A prompt records operations and renders them when you call `await prompt.run(runner)`. A runner starts a subprocess and returns its final output, with optional events along the way. `AgentProc` is only needed when named agents should share runners or prompts and delegate work through Hive Queue.
+
 ## Example without an LLM
 
 This runs a planner-to-reviewer workflow with a fake runner. It uses the same agent and prompt APIs as a CLI-backed workflow, without invoking an external command.
@@ -71,9 +75,83 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-For a real command, configure an executable and its argv with `LLMRunnerConfig`. The runner passes the prompt as the final argument without using a shell. It returns captured stdout as `result` and stderr as `error`. Output is capped at 1 MiB per stream by default. Set `timeout_ms` when a run should have a deadline. Queue halt stops dispatch but does not cancel running subprocesses.
+The planner receives the seed task, queues a review task, and calls `done()` to release its slot. The reviewer renders a template, runs it, and passes the answer to the halt handler. A worker returning isn't the same as finishing a task. Call `ctx.done()` to continue processing or `await ctx.halt(value)` to complete the task and stop new dispatch.
 
-See the [spec](docs/spec.md) for configuration, prompt caching, and error contracts.
+## Build a prompt without a queue
+
+Chain operations in the order you want them applied. The example uses the Python executable to echo the rendered prompt, so it needs no LLM account.
+
+```python
+import asyncio
+import sys
+
+from agent_proc import LLMPrompt, LLMRunner, LLMRunnerConfig
+
+
+async def main() -> None:
+    runner = LLMRunner(LLMRunnerConfig(
+        command=sys.executable,
+        args=("-c", "import sys; print(sys.argv[-1])"),
+        timeout_ms=3_000,
+    ))
+    prompt = (
+        LLMPrompt("Write a short review of [[topic]].")
+        .apply_template({"topic": "the release notes"})
+        .append(" Give one suggestion.")
+    )
+    reply = await prompt.run(runner)
+    print(reply.result, end="")
+
+
+asyncio.run(main())
+```
+
+| Operations | What happens at render time |
+| --- | --- |
+| `append`, `append_file` | Add literal text or read and add a UTF-8 file. Relative paths are relative to the Python process, not the runner's `cwd`. |
+| `summarize`, `summarize_text`, `summarize_file` | Replace the prompt so far with its summary, or append the summary of the supplied text or file. Summarizing uses the supplied runner and can make a separate model call. |
+| `truncate`, `truncate_text`, `truncate_file` | Keep the longest prefix within the estimated token budget, either replacing the prompt so far or appending a shortened source. Zero produces an empty prefix. Custom metrics used for truncation must not report fewer tokens as a prefix grows. |
+| `apply_template`, `apply_template_text`, `apply_template_file` | Replace placeholders in the prompt so far, or render and append a separate source. |
+| `join(other)` | Render another prompt with the same runner and append its text. This doesn't make a separate final request for the joined prompt. |
+
+`LLMPromptTemplate(LLMPromptTemplateConfig(...)).apply(text)` is the standalone form. Pass `values`, a literal opening and closing `delimiter` pair (default `("[[", "]]")`), and `strict` (default `True`). Missing keys raise in strict mode and remain untouched otherwise. Pipeline template methods take the values mapping and optional `LLMPromptTemplateOptions` to override the delimiters or strictness.
+
+`LLMPromptOptions(cache=True)` reuses the rendered prompt, **not** the model response. Every call still invokes the runner with that text. Caching defaults off. After editing a cached prompt, call `reset_cache()` to use the new operations. In-progress renders keep their original operation list and cannot refill a cache that has since been reset.
+
+## Configure runners
+
+Pass `LLMRunnerConfig` for any executable, or use `ClaudeRunnerConfig` or `CodexRunnerConfig` for a vendor adapter. Commands run without a shell. The runner passes prefix arguments, adapter defaults, constructor arguments, and per-run arguments in that order, followed by the prompt as the final argument. The child receives EOF on stdin.
+
+| Constructor option | Default and behavior |
+| --- | --- |
+| `command` | Required for `LLMRunner`; defaults to `claude` or `codex` on the adapters. |
+| `cwd` | Inherit the Python process's working directory. |
+| `env` | Inherit the parent environment. A supplied mapping replaces it entirely. |
+| `prefix_args`, `args` | Empty sequences. Prefix arguments precede adapter flags; constructor args follow them and precede per-run args. |
+| `timeout_ms` | No deadline by default. Set a positive integer for a deadline in milliseconds. Zero also disables the deadline. |
+| `max_buffer_bytes` | `1_048_576` bytes (1 MiB) **per stream**, in buffered and streaming modes. |
+| `token_metric` | Uses `LLMTokenMetric`, an approximation of one token per four UTF-16 code units. Supply a custom metric for your own estimate. |
+| `stream_output`, `stream_mode`, `on_stream` | Streaming off; enables `raw` by default when turned on. `events` selects vendor events. The observer is optional and must be synchronous. Mode and observer options require streaming. |
+| `model` | Vendor adapters only. If omitted, the CLI chooses its model. |
+
+`LLMRunnerRunConfig` appends `args` and overrides the three stream settings for a single invocation. An explicit `stream_output=False` disables inherited streaming for that call.
+
+On success, `LLMRunnerResult.result` is stdout or the final answer reconstructed from structured events. `LLMRunnerResult.error` is captured stderr, which can contain normal progress output. On failure, handle `LLMRunnerError` by its `type` or `code`; `data` includes any captured output and process diagnostics. Deadline and output-cap failures clean up the child before returning an error. Host cancellation cleans up the child and propagates cancellation.
+
+## Configure agent workflows
+
+`proc.runner(id, runner)` and `proc.prompt(id, prompt)` register the objects that agents can use. Bind an async callback with `proc.agent(agent_id, runner_id, callback)`. The runner must already be registered.
+
+| `AgentProcConfig` option | Default and behavior |
+| --- | --- |
+| `runners`, `prompts` | Empty registries. Supplied mappings are kept by reference. |
+| `workers`, `tasks` | Empty. Pre-register Hive Queue workers or pre-seed the FIFO with `HiveQueueTask` records. |
+| `env` | Fresh empty dictionary. Agents themselves decide what to store here. |
+| `is_active` | `False`. Use `start(to, data)` to activate and enqueue the seed task. Constructing an active queue does not itself dispatch seeded work. |
+| `on_halt` | Prints the halt value by default. Set an async callback to handle normal results and errors or signal that the workflow ended. |
+| `concurrent`, `concurrency` | `False` and `1`. Enable concurrent mode to wake on arrival. A limit above one requires concurrent mode. |
+
+Every agent receives one `AgentContext`. Its `agent_id`, `runner_id`, and `runner` identify the binding. Its `task` gives the sender (`from_id`), destination (`to`), and payload (`data`). Use `get_prompt(id)` for registered prompts, `await send(to, data)` to delegate, and `get_env()` or `set_env(updater)` for shared state. The task's record remains readable after completion, but its queue callbacks are governed by Hive Queue's lifecycle guards.
 
 ## Run independent agents concurrently
 
@@ -166,3 +244,17 @@ python -m unittest discover -s tests -v
 ```
 
 The default suite uses fake runner responses and controlled local child commands. It does not send prompts to a live model.
+
+### Source layout
+
+Import from `agent_proc` in application code. The folders below group class implementation, supporting types, and component-specific errors without changing those imports.
+
+| Package | Implementation and supporting files |
+| --- | --- |
+| `agent/` | Agent registration in `agent.py`; configuration and context in `types.py`. |
+| `runner/` | Runner in `runner.py`; configuration, results, and common events in `types.py`; private subprocess handling and stream decoding in `_process.py` and `_stream.py`. |
+| `claude/`, `codex/` | Each adapter's command profile, configuration and event types, and private parsing rules. |
+| `prompt/` | The chainable builder and cache in `prompt.py`; options and runner interface in `types.py`; deferred prompt sources and operations in `_operations.py`. |
+| `template/`, `token_metric/` | Literal placeholder replacement and token-budget measurement. |
+
+See the [spec](docs/spec.md) for exact lifecycle and error contracts.

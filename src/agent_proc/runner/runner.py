@@ -1,61 +1,33 @@
-"""Command runner with optional streaming and a captured final result."""
+"""Resolve run options, execute the child, and map its final outcome."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from inspect import iscoroutinefunction
 import os
 import signal
+from collections.abc import Sequence
+from inspect import iscoroutinefunction
 from types import MappingProxyType
 from typing import Self
 
+from ..token_metric import LLMTokenMetric
 from ._process import Capture, OutputLimitExceeded, capture_process
+from ._stream import _StreamSession
 from .errors import LLMRunnerError
-from .events import LLMRunnerStreamHandler, LLMRunnerStreamMode, _StreamSession
-from .token_metric import LLMTokenMetric
-
-
-_DEFAULT_MAX_BUFFER = 1_048_576
-
-
-@dataclass(frozen=True, slots=True)
-class LLMRunnerConfig:
-    """Constructor options for one executable and its process limits."""
-
-    command: str
-    cwd: str | os.PathLike[str] | None = None
-    env: Mapping[str, str] | None = None
-    prefix_args: Sequence[str] = ()
-    args: Sequence[str] = ()
-    timeout_ms: int | None = None
-    max_buffer_bytes: int = _DEFAULT_MAX_BUFFER
-    token_metric: LLMTokenMetric | None = None
-    stream_output: bool = False
-    stream_mode: LLMRunnerStreamMode | None = None
-    on_stream: LLMRunnerStreamHandler | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LLMRunnerRunConfig:
-    """Additional CLI arguments and stream overrides for one run."""
-
-    args: Sequence[str] = ()
-    stream_output: bool | None = None
-    stream_mode: LLMRunnerStreamMode | None = None
-    on_stream: LLMRunnerStreamHandler | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LLMRunnerResult:
-    """Captured stdout and stderr from a successful invocation."""
-
-    result: str
-    error: str
+from .types import (
+    LLMRunnerConfig,
+    LLMRunnerResult,
+    LLMRunnerRunConfig,
+    LLMRunnerStreamHandler,
+    LLMRunnerStreamMode,
+)
 
 
 class LLMRunner:
-    """Run a caller-supplied command with a prompt as its final argument."""
+    """Run a caller-supplied command with a prompt as its final argument.
+
+    The runner retains validated defaults. Each call gets its own capture
+    buffers and stream parser, so overlapping calls don't mix their output.
+    """
 
     DEFAULT_ARGS: tuple[str, ...] = ()
 
@@ -68,6 +40,7 @@ class LLMRunner:
         if config.token_metric is not None and not isinstance(config.token_metric, LLMTokenMetric):
             raise LLMRunnerError("INVALID_OPTIONS", "Expected an LLMTokenMetric instance")
         _validate_streaming(config.stream_output, config.stream_mode, config.on_stream)
+        # Take copies so later changes to caller-owned mappings or lists have no effect.
         self._command = config.command
         self._cwd = config.cwd
         self._env = None if config.env is None else MappingProxyType(dict(config.env))
@@ -92,6 +65,7 @@ class LLMRunner:
         _validate_streaming(enabled, config.stream_mode, config.on_stream)
         mode = (config.stream_mode or self._stream_mode) if enabled else None
         handler = self._on_stream if config.on_stream is None else config.on_stream
+        # Only adapters interpret their own structured output. Capture stays format-agnostic.
         session = self._stream_session(mode, handler) if mode is not None else None
         capture = Capture()
         try:
@@ -125,6 +99,7 @@ class LLMRunner:
         )
 
     def _profile_args(self, mode: LLMRunnerStreamMode | None) -> tuple[str, ...]:
+        """Return adapter flags between prefix args and caller overrides."""
         return self.DEFAULT_ARGS
 
     def _stream_source(self) -> str:
@@ -133,6 +108,7 @@ class LLMRunner:
     def _stream_session(
         self, mode: LLMRunnerStreamMode, handler: LLMRunnerStreamHandler | None
     ) -> _StreamSession | None:
+        """Create per-run decoding state only when a parser or observer needs it."""
         if mode == "raw" and handler is not None:
             return _StreamSession(self._stream_source(), handler)
         return None
@@ -155,6 +131,7 @@ class LLMRunner:
         )
 
     def _diagnostics(self, capture: Capture, cause: Exception) -> dict[str, object]:
+        # Keep original pipe output on failure, even if the adapter parsed a partial answer.
         data: dict[str, object] = {
             "command": self._command,
             "stdout": capture.stdout.decode(errors="replace"),

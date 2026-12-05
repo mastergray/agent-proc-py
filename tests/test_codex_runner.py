@@ -34,7 +34,7 @@ class CodexRunnerTests(unittest.IsolatedAsyncioTestCase):
             capture.stdout.extend(b"result")
             capture.returncode = 0
 
-        with patch("agent_proc.runner.capture_process", new=fake_capture):
+        with patch("agent_proc.runner.runner.capture_process", new=fake_capture):
             self.assertEqual(await runner.run("request"), api.LLMRunnerResult("result", ""))
 
     async def test_argv_order_and_literal_prompts_in_all_three_modes(self) -> None:

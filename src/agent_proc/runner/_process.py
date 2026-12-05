@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 import os
 import signal
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
-from .events import LLMRunnerOutputStream, _OutputSink
-
+from ._stream import _OutputSink
+from .types import LLMRunnerOutputStream
 
 _READ_SIZE = 65_536
 _TERMINATION_GRACE = 0.25
@@ -39,7 +39,12 @@ async def capture_process(
     capture: Capture,
     on_output: _OutputSink | None = None,
 ) -> None:
-    """Run one command, leaving its captured result in the caller's record."""
+    """Launch without a shell and retain output even when execution fails.
+
+    Both pipes drain concurrently. One deadline covers launch and output,
+    and this layer signals the process group and reaps its child before
+    propagating cancellation or a failure to the runner.
+    """
     launch = asyncio.create_task(asyncio.create_subprocess_exec(
         command,
         *args,
@@ -81,6 +86,7 @@ async def _read_output(
         retained = chunk[:remaining]
         buffer.extend(retained)
         if on_output is not None:
+            # On overflow, let the decoder finish at the same byte boundary as capture.
             on_output(stream, retained, exceeded)
         if exceeded:
             raise OutputLimitExceeded(f"{stream} exceeded the {limit}-byte output limit")
