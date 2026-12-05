@@ -1,8 +1,20 @@
 """Runner doubles used by prompt tests without starting a subprocess."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import agent_proc as api
+
+
+async def read_pid_marker(path: Path) -> int:
+    """Wait for a controlled child process to publish its PID."""
+    async with asyncio.timeout(3):
+        while True:
+            try:
+                return int(path.read_text())
+            except (FileNotFoundError, ValueError):
+                await asyncio.sleep(0.01)
 
 
 class StubRunner:

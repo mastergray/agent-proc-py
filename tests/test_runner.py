@@ -12,18 +12,11 @@ import unittest
 
 import agent_proc as api
 
+from support import read_pid_marker
+
 
 def child(script: str, **options: object) -> api.LLMRunner:
     return api.LLMRunner(api.LLMRunnerConfig(command=sys.executable, args=("-c", script), **options))
-
-
-async def read_marker(path: Path) -> int:
-    async with asyncio.timeout(3):
-        while True:
-            try:
-                return int(path.read_text())
-            except (FileNotFoundError, ValueError):
-                await asyncio.sleep(0.01)
 
 
 class RunnerTests(unittest.IsolatedAsyncioTestCase):
@@ -121,7 +114,7 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             script = "import os,sys,time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(10)"
             task = asyncio.create_task(child(script).run(str(path)))
             try:
-                pid = await read_marker(path)
+                pid = await read_pid_marker(path)
                 task.cancel()
                 async with asyncio.timeout(4):
                     with self.assertRaises(asyncio.CancelledError):

@@ -1,12 +1,17 @@
 """Integration checks against the pinned Hive Queue package."""
 
 import asyncio
+import os
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from hive_queue import HIVE_QUEUE_CALLER, HiveQueue, HiveQueueError
 
 import agent_proc as api
+
+from support import read_pid_marker
 
 
 class AgentProcTests(unittest.IsolatedAsyncioTestCase):
@@ -164,3 +169,49 @@ class AgentProcTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(error, api.LLMRunnerError)
         self.assertIsInstance(error.__cause__, TimeoutError)
         self.assertEqual(result, "restarted")
+
+    async def test_halt_leaves_child_running_until_cancellation_settles_restart(self) -> None:
+        outcomes: list[object] = []
+        proc = api.AgentProc()
+
+        async def on_halt(value: object) -> None:
+            outcomes.append(value)
+
+        async def agent(ctx: api.AgentContext) -> None:
+            if ctx.task.data == "restart":
+                await ctx.halt("restarted")
+                return
+            await ctx.runner.run(str(ctx.task.data))
+            ctx.done()
+
+        script = (
+            "import os, sys, time; from pathlib import Path; "
+            "Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(10)"
+        )
+        runner = api.LLMRunner(api.LLMRunnerConfig(command=sys.executable, args=("-c", script)))
+        proc.on_halt(on_halt).runner("main", runner).agent("agent", "main", agent)
+        with TemporaryDirectory() as directory:
+            marker = Path(directory, "running")
+            old = asyncio.create_task(proc.start("agent", str(marker)))
+            new: asyncio.Task[None] | None = None
+            try:
+                pid = await read_pid_marker(marker)
+                await proc.halt("paused")
+                os.kill(pid, 0)  # Halt did not cancel the running process.
+                new = asyncio.create_task(proc.start("agent", "restart"))
+                await asyncio.sleep(0)
+                self.assertFalse(new.done())
+                self.assertEqual(outcomes, ["paused"])
+                old.cancel()
+                async with asyncio.timeout(4):
+                    with self.assertRaises(asyncio.CancelledError):
+                        await old
+                    await new
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+                self.assertEqual(outcomes, ["paused", "restarted"])
+            finally:
+                outstanding = [task for task in (old, new) if task is not None and not task.done()]
+                for task in outstanding:
+                    task.cancel()
+                await asyncio.gather(*outstanding, return_exceptions=True)
