@@ -1,4 +1,4 @@
-"""Bounded, cancellable subprocess capture for the buffered runner."""
+"""Bounded, cancellable subprocess capture for all runner modes."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 import os
 import signal
+
+from .events import LLMRunnerOutputStream, _OutputSink
 
 
 _READ_SIZE = 65_536
@@ -35,6 +37,7 @@ async def capture_process(
     timeout: float | None,
     limit: int,
     capture: Capture,
+    on_output: _OutputSink | None = None,
 ) -> None:
     """Run one command, leaving its captured result in the caller's record."""
     launch = asyncio.create_task(asyncio.create_subprocess_exec(
@@ -54,8 +57,8 @@ async def capture_process(
             process = await asyncio.shield(launch)
             assert process.stdout is not None and process.stderr is not None
             readers = (
-                asyncio.create_task(_read_output(process.stdout, capture.stdout, limit, "stdout")),
-                asyncio.create_task(_read_output(process.stderr, capture.stderr, limit, "stderr")),
+                asyncio.create_task(_read_output(process.stdout, capture.stdout, limit, "stdout", on_output)),
+                asyncio.create_task(_read_output(process.stderr, capture.stderr, limit, "stderr", on_output)),
             )
             await asyncio.gather(*readers)
             capture.returncode = await process.wait()
@@ -66,13 +69,23 @@ async def capture_process(
 
 
 async def _read_output(
-    reader: asyncio.StreamReader, buffer: bytearray, limit: int, label: str
+    reader: asyncio.StreamReader,
+    buffer: bytearray,
+    limit: int,
+    stream: LLMRunnerOutputStream,
+    on_output: _OutputSink | None,
 ) -> None:
     while chunk := await reader.read(_READ_SIZE):
         remaining = limit - len(buffer)
-        buffer.extend(chunk[:remaining])
-        if len(chunk) > remaining:
-            raise OutputLimitExceeded(f"{label} exceeded the {limit}-byte output limit")
+        exceeded = len(chunk) > remaining
+        retained = chunk[:remaining]
+        buffer.extend(retained)
+        if on_output is not None:
+            on_output(stream, retained, exceeded)
+        if exceeded:
+            raise OutputLimitExceeded(f"{stream} exceeded the {limit}-byte output limit")
+    if on_output is not None:
+        on_output(stream, b"", True)
 
 
 async def _finish_cleanup(task: asyncio.Task[None]) -> None:

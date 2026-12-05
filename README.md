@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. The package supports prompt templates, buffered command execution, serial agent workflows, and a buffered Claude Code adapter. Streaming and the Codex adapter are later milestones in the [roadmap](docs/ROADMAP.md).
+A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, buffered and streaming command execution, serial agent workflows, and Claude Code. The Codex adapter is a later milestone in the [roadmap](docs/ROADMAP.md).
 
 ## Example without an LLM
 
@@ -77,6 +77,35 @@ The opt-in checks make three short calls, including a two-agent workflow. They u
 
 ```sh
 AGENT_PROC_LIVE_CLAUDE=1 python -m unittest discover -s tests -p 'test_claude_live.py' -v
+```
+
+## Stream output
+
+By default, `run()` waits for the subprocess to exit and returns its captured output. Set `stream_output=True` to observe progress before then. You still get a final `LLMRunnerResult`, and the same deadline and per-stream byte caps apply.
+
+- **Raw mode** is the default when streaming is enabled. The observer receives `LLMRunnerOutputEvent` values with a `stream` name and a decoded text `chunk`. Chunk boundaries can vary.
+- **Structured mode** uses `stream_mode="events"` with an adapter that supports it. Claude emits `ClaudeRunnerEvent` values with an optional `type` and original JSON `payload`. Stderr is still captured in the final result. The final answer is returned as `result` when Claude supplies it.
+
+```python
+from agent_proc import ClaudeRunner, ClaudeRunnerEvent, LLMRunnerRunConfig, LLMRunnerStreamEvent
+
+
+async def review(runner: ClaudeRunner, prompt: str) -> str:
+    def observe(event: LLMRunnerStreamEvent) -> None:
+        if isinstance(event, ClaudeRunnerEvent) and event.type is not None:
+            print(event.type)
+
+    response = await runner.run(
+        prompt,
+        LLMRunnerRunConfig(stream_output=True, stream_mode="events", on_stream=observe),
+    )
+    return response.result
+```
+
+`on_stream` is synchronous. Keep the callback short so it doesn't delay subprocess reads. An observer exception won't stop the subprocess. To verify structured streaming with one opt-in Sonnet request, run the following command.
+
+```sh
+AGENT_PROC_LIVE_CLAUDE_STREAM=1 python -m unittest discover -s tests -p 'test_claude_stream_live.py' -v
 ```
 
 ## Development

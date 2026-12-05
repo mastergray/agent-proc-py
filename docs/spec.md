@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds the buffered Claude adapter. Structured streaming and the Codex adapter remain later milestones.
+**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds buffered Claude execution. v0.3.0 adds raw streaming and Claude structured events. The Codex adapter remains a later milestone.
 
 Port `ctg-ai-agent-proc` as a typed Python library with three layers. **Runners** invoke an LLM CLI and handle subprocess I/O. **Prompts** lazily build text for a runner. **Agent Proc** binds named agents to runners and prompts and delegates scheduling to `hive-queue-py`.
 
@@ -18,7 +18,7 @@ See the [roadmap](ROADMAP.md) for version milestones through `1.0.0`.
 | Layer | Proposed public surface |
 | --- | --- |
 | Runner | `LLMRunner`, `ClaudeRunner`, `ClaudeRunnerConfig`, `LLMRunnerConfig`, `LLMRunnerRunConfig`, `LLMRunnerResult`, and `LLMRunnerError`. `CodexRunner` is planned for a later milestone. |
-| Streaming | `LLMRunnerStreamEvent`, `LLMRunnerOutputEvent`, `ClaudeRunnerEvent`, `CodexRunnerEvent`, plus typed mode, stream, and handler aliases |
+| Streaming | `LLMRunnerStreamEvent`, `LLMRunnerOutputEvent`, `ClaudeRunnerEvent`, `LLMRunnerStreamMode`, `LLMRunnerOutputStream`, and `LLMRunnerStreamHandler`. `CodexRunnerEvent` is planned for a later milestone. |
 | Token measurement | `LLMTokenMetric`, `LLMTokenMetricError` |
 | Prompts | `LLMPrompt`, `LLMPromptOptions`, `LLMPromptTemplate`, `LLMPromptTemplateConfig`, `LLMPromptTemplateOptions`, and the distinct prompt and template error classes |
 | Orchestration | `AgentProc`, `AgentProcConfig`, `AgentContext`, `AgentFunction`, `AgentProcError` |
@@ -37,10 +37,10 @@ Support `init(...)` class factories where the corresponding TypeScript class has
 | `timeout_ms` | Constructor option. Defaults to `None` (no deadline). Use a positive integer to set a deadline in milliseconds. Zero also means no deadline for TypeScript compatibility. Configure an explicit finite deadline for live CLI tests. |
 | `max_buffer_bytes` | Constructor option. Defaults to `1_048_576` (1 MiB). Override with a positive integer. The same limit applies separately to stdout and stderr in both buffered and streaming modes. |
 | `token_metric` | Constructor option. Store an `LLMTokenMetric` instance by reference, or construct a fresh default metric. |
-| `stream_output`, `stream_mode`, `on_stream` | Reserved for the streaming milestone. Constructor defaults, overridable per run. Streaming is off by default and its mode defaults to `raw` when enabled. Validation must reject options supplied for an effectively non-streaming invocation. An explicit per-run disable drops inherited stream-only options. |
+| `stream_output`, `stream_mode`, `on_stream` | Constructor defaults, overridable per run. Streaming is off by default and its mode defaults to `raw` when enabled. Validation rejects options supplied for an effectively non-streaming invocation. An explicit per-run disable drops inherited stream-only options. |
 
 - Invoke the executable without a shell. Preserve argv order as `prefix_args`, concrete-runner defaults, constructor args, per-run args, and the prompt as the final argument, including an empty prompt. A structured-mode adapter may insert its own flags before the prompt. Child stdin sees EOF and is not a second prompt channel. Native argument-size errors become structured launch failures. Do not silently switch transports.
-- Use `asyncio` subprocesses. Drain stdout and stderr concurrently so one pipe cannot block the other. Decode buffered output with UTF-8 replacement for malformed bytes. When streaming lands, decode chunks incrementally. On output-cap failure, keep at most the configured number of raw bytes per stream before decoding, including when a chunk crosses the cap, and preserve that captured output in the error.
+- Use `asyncio` subprocesses. Drain stdout and stderr concurrently so one pipe cannot block the other. Decode UTF-8 with replacement for malformed bytes, incrementally for streamed chunks. On output-cap failure, keep at most the configured number of raw bytes per stream before decoding. Deliver only that retained prefix to stream observers and preserve captured output in the error.
 - Missing executables raise `LLMRunnerError(COMMAND_NOT_FOUND)`. Other launch failures, nonzero exits, timeout, signal exits, and output-cap failures raise `COMMAND_FAILED`. Include the underlying cause and any available exit status, signal, and partial stdout/stderr. Do not turn an ordinary successful stderr message into a failure.
 - Timeout, output-cap failure, and host cancellation must terminate and reap the child and clean up both reader tasks. On POSIX, supervise a process group so descendants holding pipes cannot indefinitely delay cleanup. Terminate cooperatively first, then force termination after a bounded grace period if needed. Propagate `CancelledError` after cleanup instead of wrapping it as a runner failure. This is required for Hive Queue slot release and restart settlement. Halting the queue by itself does not signal a subprocess.
 - Validate options before launching anything, including nonempty command, strict integer limits (excluding `bool`), and stream mode consistency. Snapshot retained config, including argument sequences and a supplied environment mapping, so mutations by the caller cannot change a later invocation.
@@ -48,14 +48,14 @@ Support `init(...)` class factories where the corresponding TypeScript class has
 
 ### Concrete adapters and streaming
 
-`ClaudeRunner` defaults to command `claude`. The buffered profile uses `--safe-mode --print --output-format text`. `ClaudeRunnerConfig.model` optionally adds `--model` with a nonempty alias or ID before constructor and per-run args. Omitting it defers to CLI model selection. The adapter puts an option terminator immediately before the final prompt so prompt text starting with a hyphen stays positional.
+`ClaudeRunner` defaults to command `claude`. The buffered and raw profiles use `--safe-mode --print --output-format text`. Structured mode uses `--safe-mode --print --output-format stream-json --verbose`. `ClaudeRunnerConfig.model` optionally adds `--model` with a nonempty alias or ID before constructor and per-run args. Omitting it defers to CLI model selection. The adapter puts an option terminator immediately before the final prompt so prompt text starting with a hyphen stays positional.
 
 The eventual `CodexRunner` defaults to `codex`. Both adapters will own their structured-mode argv separately from plain text. Preserve the argv order for supported CLI versions and freeze tested profiles in fixtures. The source checkout's historical vendor flags are not a compatibility claim for every CLI version.
 
 - **Raw mode** emits `LLMRunnerOutputEvent` values with source runner name, stream name (`stdout` or `stderr`), and a text chunk. Chunk boundaries and relative ordering across pipes are not contractual.
-- **Events mode** lets vendor adapters select their structured CLI modes and parse newline-delimited JSON. Buffer incomplete lines across reads, account for the last line without a newline, and ignore malformed lines as events without losing raw diagnostics. Emit typed vendor events with original payload and optional event type. Use the final assistant text as `result` when the recognized schema supplies it. Otherwise fall back to captured stdout.
+- **Events mode** lets vendor adapters select their structured CLI modes and parse newline-delimited JSON. A generic runner without a parser still returns captured output but does not synthesize events. Buffer incomplete lines across reads, account for the last line without a newline, and ignore malformed lines as events without losing raw diagnostics. Claude emits typed events with original payload and optional event type. On success, prefer the Claude result event's text, then the last assistant text, then raw stdout. Failure always keeps the raw captured stdout and stderr.
 - Both modes retain the final result and stderr. Track parser and accumulation state per invocation so a reused runner cannot mix simultaneous runs. `source` is the concrete runner class name unless overridden by a subclass.
-- When streaming lands, use a synchronous `on_stream(event)` observer. Observer exceptions cannot kill the subprocess or change its final output. Applications that need asynchronous work can hand off events themselves. Do not promise callback backpressure.
+- Use a synchronous `on_stream(event)` observer. Observer exceptions cannot kill the subprocess or change its final output. Applications that need asynchronous work can hand off events themselves. Do not promise callback backpressure.
 
 ### Token measurement
 

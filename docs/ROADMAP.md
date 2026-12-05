@@ -16,6 +16,8 @@ This roadmap takes the port from a tested serial workflow to a stable `1.0.0` AP
 
 Claude Code `2.1.336` passed the buffered smoke test and the two-agent planner-to-reviewer test using the requested model alias `sonnet`. The tests used the adapter's safe-mode text profile, with tools disabled, a temporary working directory, and explicit time and budget limits. Buffered text does not report the resolved model ID, so this check qualifies the alias and CLI profile rather than a specific model snapshot.
 
+The structured streaming smoke test also passed on Claude Code `2.1.336` using `sonnet`. It verified that the CLI emitted typed assistant and result events and that the adapter returned the final answer as text. The test used the same tool restrictions and process limits as the buffered checks.
+
 ## How we test each layer
 
 - **Mock LLM responses** to test prompt composition, runner injection, delegation, retries, and halt values without depending on model behavior.
