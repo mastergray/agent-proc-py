@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-**Status:** Public API specification for the v0.9.0 release candidate. It covers prompt construction, buffered and streaming Claude and Codex runners, and serial or concurrent agent workflows. See the roadmap for qualification history.
+**Status:** Public API specification for v1.0.0. It covers prompt construction, buffered and streaming Claude and Codex runners, and serial or concurrent agent workflows. See the roadmap for qualification history.
 
 Port `ctg-ai-agent-proc` as a typed Python library with three layers. **Runners** invoke an LLM CLI and handle subprocess I/O. **Prompts** lazily build text for a runner. **Agent Proc** binds named agents to runners and prompts and delegates scheduling to `hive-queue-py`.
 
@@ -11,7 +11,7 @@ See the [roadmap](ROADMAP.md) for version milestones through `1.0.0`.
 - The TypeScript baseline is `ctg-ai-agent-proc` 0.2.1 at `9ef51b688ccbdd62215813ed1877c9f47dc3e3dd`. Use its `docs/spec.md` for intent and its `src/` and conformance, orchestration, and streaming suites for observed behavior. Where the old export table omits the shipped stream types, use the actual package entry point and streaming tests.
 - This is a Python port, not a JavaScript compatibility shim. Use `snake_case`, annotated public methods and callbacks, typed config and result records, and conventional Python docstrings. Proposed distribution name is `agent-proc-py`, import package is `agent_proc`, and minimum supported Python is 3.11. Use a `src/` layout, ship `py.typed`, and carry over the source project's MIT notice.
 - Target `hive-queue-py` v0.1.0, commit `65e2b7798605651e637dffee8b236bf17f81fe6e`. Until an index release exists, install it from GitHub using this immutable commit as the dependency pin. Do not require a sibling checkout or duplicate queue internals. Otherwise use the standard library for the first release. The vendor executables are external tools, not Python package dependencies.
-- First platform target is POSIX. The candidate release checks cover Linux with Python 3.11 and 3.12. Out of scope are a standalone CLI, service or distributed queue, durable executions, automatic agent retries, a local model runner, public prompt dry-run/rendering, and Windows shell shims. Use no live LLM calls in the default test suite.
+- First platform target is POSIX. The release checks cover Linux with Python 3.11 and 3.12. Out of scope are a standalone CLI, service or distributed queue, durable executions, automatic agent retries, a local model runner, public prompt dry-run/rendering, and Windows shell shims. Use no live LLM calls in the default test suite.
 
 ## Public API
 

@@ -1,4 +1,4 @@
-"""Contract checks intended to run against the release-candidate wheel."""
+"""Public API and independent consumer checks for the release wheel."""
 
 from importlib.metadata import distribution, version
 import json
@@ -16,11 +16,11 @@ import agent_proc as api
 _CONSUMER = Path(__file__).with_name("fixtures") / "release_consumer"
 
 
-class ReleaseCandidateTests(unittest.TestCase):
+class ReleaseContractTests(unittest.TestCase):
     def test_installed_version_matches_independent_consumer_pin(self) -> None:
         metadata = tomllib.loads((_CONSUMER / "pyproject.toml").read_text(encoding="utf-8"))
-        self.assertEqual(metadata["project"]["dependencies"], ["agent-proc-py==0.9.0"])
-        self.assertEqual(version("agent-proc-py"), "0.9.0")
+        self.assertEqual(metadata["project"]["dependencies"], ["agent-proc-py==1.0.0"])
+        self.assertEqual(version("agent-proc-py"), "1.0.0")
 
     def test_consumer_constraint_matches_installed_git_pin(self) -> None:
         constraints = (_CONSUMER / "constraints.txt").read_text(encoding="utf-8")

@@ -28,7 +28,7 @@ The suite exercises overlapping agent calls with a hard two-slot limit and one s
 
 ## Release candidate qualification
 
-The independent consumer pins `agent-proc-py==0.9.0`, uses only package-root imports, and runs a mocked planner-to-reviewer workflow from an empty working directory. It was installed from the candidate wheel on Linux with Python 3.11 and 3.12. Both installs resolved Hive Queue from the exact Git commit in the package metadata, also declared as a constraint for `uv`. No live model calls are needed for this gate.
+The independent consumer uses only package-root imports and runs a mocked planner-to-reviewer workflow from an empty working directory. It originally pinned the `0.9.0` candidate and now pins `1.0.0` for the same release gate. Clean wheel installs on Linux with Python 3.11 and 3.12 resolve Hive Queue from the exact Git commit in the package metadata, also declared as a constraint for `uv`. No live model calls are needed for this gate.
 
 ## How we test each layer
 

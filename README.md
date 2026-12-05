@@ -2,19 +2,19 @@
 
 Agent Proc is a Python library for composing prompts, running command-line LLMs, and routing work to named agents. Use its prompt builder and runners on their own, or build serial or concurrent workflows on Hive Queue. Claude Code and Codex both support buffered and streaming output. See the [roadmap](docs/ROADMAP.md) for milestones.
 
-## Install the release candidate
+## Install
 
-The `0.9.0` candidate requires Python 3.11 or newer and targets POSIX. The release checks cover Linux on Python 3.11 and 3.12. Windows launchers are outside this candidate's support scope.
+Agent Proc requires Python 3.11 or newer and targets POSIX. Release checks cover Linux on Python 3.11 and 3.12. Windows launchers are outside the supported scope.
 
-Install the wheel from the directory containing it. The distribution is named `agent-proc-py`, and its Python import is `agent_proc`.
+Install the tagged release from GitHub. The distribution is named `agent-proc-py`, and its Python import is `agent_proc`.
 
 ```sh
-python -m pip install ./agent_proc_py-0.9.0-py3-none-any.whl
+python -m pip install "agent-proc-py @ git+https://github.com/mastergray/agent-proc-py.git@v1.0.0"
 ```
 
-Installation requires Git and access to the pinned Hive Queue repository. Once installed, prompt, queue, and fake-runner workflows work offline. The Claude and Codex adapters also need the corresponding authenticated CLI for live requests. See the [changelog](CHANGELOG.md) for the candidate's scope.
+You can also install a locally built `agent_proc_py-1.0.0-py3-none-any.whl`. Installation requires Git and access to the pinned Hive Queue repository. Once installed, prompt, queue, and fake-runner workflows work offline. Live requests need the corresponding authenticated Claude Code or Codex CLI. See the [changelog](CHANGELOG.md) for release details.
 
-When using `uv` to resolve this wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `0.9.0` and supplies a matching `constraints.txt`.
+When using `uv` to resolve the wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `1.0.0` and supplies a matching `constraints.txt`.
 
 ## How it fits together
 

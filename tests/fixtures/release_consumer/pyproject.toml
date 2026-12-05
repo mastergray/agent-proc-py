@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "agent-proc-release-consumer"
 version = "0.0.0"
 requires-python = ">=3.11"
-dependencies = ["agent-proc-py==0.9.0"]
+dependencies = ["agent-proc-py==1.0.0"]
 
 [tool.setuptools]
 py-modules = ["release_consumer"]
