@@ -115,6 +115,7 @@ class LLMPrompt:
         self._operations: list[_Operation] = []
         self._cache_enabled = config is not None and config.cache
         self._cached_text: str | None = None
+        self._cache_generation = 0
         if text:
             self.append(text)
 
@@ -185,10 +186,11 @@ class LLMPrompt:
         return await runner.run(await self._render(runner), config)
 
     def reset_cache(self) -> Self:
-        """Discard cached text so the next run renders the operations again."""
+        """Discard cached text without cancelling renders already in progress."""
         if not self._cache_enabled:
             raise LLMPromptError("INVALID_OPTIONS", "Prompt caching is disabled")
         self._cached_text = None
+        self._cache_generation += 1
         return self
 
     def _add(self, transform: _Transform, source: _Input | None = None) -> Self:
@@ -198,10 +200,12 @@ class LLMPrompt:
     async def _render(self, runner: _PromptRunner) -> str:
         if self._cached_text is not None:
             return self._cached_text
+        generation = self._cache_generation
         text = ""
-        for operation in self._operations:
+        # Rendering may suspend between operations. Later edits belong to later renders.
+        for operation in tuple(self._operations):
             text = await operation.resolve(text, runner)
-        # Cache only successful renderings. The actual runner call is independent.
-        if self._cache_enabled:
+        # A render started before reset can still return but cannot repopulate the cache.
+        if self._cache_enabled and generation == self._cache_generation:
             self._cached_text = text
         return text

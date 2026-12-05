@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, serial agent workflows, and buffered and streaming execution with Claude Code and Codex. See the [roadmap](docs/ROADMAP.md) for milestones.
+A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. It supports prompt templates, serial or concurrent agent workflows, and buffered and streaming execution with Claude Code and Codex. See the [roadmap](docs/ROADMAP.md) for milestones.
 
 ## Example without an LLM
 
@@ -60,6 +60,22 @@ asyncio.run(main())
 For a real command, configure an executable and its argv with `LLMRunnerConfig`. The runner passes the prompt as the final argument without using a shell. It returns captured stdout as `result` and stderr as `error`. Output is capped at 1 MiB per stream by default. Set `timeout_ms` when a run should have a deadline. Queue halt stops dispatch but does not cancel running subprocesses.
 
 See the [spec](docs/spec.md) for configuration, prompt caching, and error contracts.
+
+## Run independent agents concurrently
+
+`AgentProc` is serial by default. For independent work, opt in with `AgentProcConfig(concurrent=True, concurrency=2)`. For example, two agents can review different documents without waiting for the first model response before sending the second request. Hive Queue starts at most two unfinished tasks and keeps the rest queued. It starts tasks in FIFO order, but either task can finish first.
+
+```python
+from agent_proc import AgentProc, AgentProcConfig
+
+proc = AgentProc(AgentProcConfig(concurrent=True, concurrency=2))
+```
+
+- **Await the work before calling `ctx.done()`.** It frees a slot immediately. When a workflow needs all results, collect them and signal completion after the last one. Halting from the first finisher would stop pending tasks from starting.
+- **Separate workspaces when agents edit files.** Reusing a built-in runner keeps each invocation's output and stream callbacks separate, but it doesn't give each invocation a different working directory. Use separate runners with distinct `cwd` values for independent edits, or run agents serially when they need the same files.
+- **Treat registered prompts and the environment as shared.** Each render uses the operation list it saw when it started. A shared cache can still reuse rendered text across agents, so leave caching off or use separate prompts when each agent needs different text. Update the shared environment through a synchronous `ctx.set_env()` updater.
+
+Halt stops new dispatch and preserves pending tasks. It does not cancel agents that already started, and restart waits for them to exit. Set deadlines on CLI runners when a hung subprocess must not hold up restart indefinitely.
 
 ## Run with Claude Sonnet
 

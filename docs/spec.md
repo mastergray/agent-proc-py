@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds buffered Claude execution. v0.3.0 adds raw streaming and Claude structured events. v0.4.0 adds buffered and structured Codex execution.
+**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds buffered Claude execution. v0.3.0 adds raw streaming and Claude structured events. v0.4.0 adds buffered and structured Codex execution. v0.5.0 qualifies concurrent agent workflows and isolates overlapping prompt renders.
 
 Port `ctg-ai-agent-proc` as a typed Python library with three layers. **Runners** invoke an LLM CLI and handle subprocess I/O. **Prompts** lazily build text for a runner. **Agent Proc** binds named agents to runners and prompts and delegates scheduling to `hive-queue-py`.
 
@@ -77,7 +77,9 @@ Support `init(...)` class factories where the corresponding TypeScript class has
 
 Resolve operations in insertion order. Do not block the event loop on file reads. Wrap file I/O failures as `LLMPromptError(READ_FAILED)` with the path and cause. Let template and runner errors propagate unchanged. Truncate on whole Python characters so a result does not split a Unicode code point. The first-release truncation search requires a prefix-monotone metric, meaning extending a prefix cannot reduce its count. The default approximation meets that requirement. Exact longest-prefix search for arbitrary tokenizers is out of scope for v0.1.0. Cyclic joins are outside the compatibility contract. Reusing the same prompt in an acyclic pipeline is valid.
 
-Caching defaults off. When enabled, cache only the successful **resolved text**, not the final runner output. The runner is invoked on every `run`. Appending operations after cache population takes effect only after `reset_cache()`, which raises `INVALID_OPTIONS` if cache is disabled. Failed builds never populate the cache. For source parity, overlapping first runs do not share an in-flight build. A caller that needs independent construction per runner must use separate prompts or leave caching disabled.
+Each render takes a snapshot of that prompt's operation sequence when it starts. Appending an operation while a render is suspended does not change that render. Joined prompts take their own snapshots when reached. File contents and the runner's external inputs are not snapshotted.
+
+Caching defaults off. When enabled, cache only the successful **resolved text**, not the final runner output. The runner is invoked on every `run`. Appending operations after cache population takes effect only after `reset_cache()`, which raises `INVALID_OPTIONS` if cache is disabled. Failed builds never populate the cache. Overlapping first runs do not share an in-flight build. Reset clears the shared cache without cancelling outstanding renders. A render started before reset can finish its own run but cannot populate or overwrite the new cache. Use separate prompts or leave caching disabled when text must be constructed independently per runner.
 
 ## Agent orchestration on Hive Queue
 
@@ -92,7 +94,11 @@ Caching defaults off. When enabled, cache only the successful **resolved text**,
 
 The agent context exposes `agent_id`, `runner_id`, the original `runner` object, and `get_prompt(id)`. It also exposes `task`, `send(to, data)`, `done()`, `halt(value)`, `get_env()`, and `set_env(updater)` by forwarding to the original `HiveQueueWorkerContext`. Do not construct a second task context or copy its completion guards. Prompt lookup failures that escape an agent are delivered to the Hive Queue halt handler as the original error.
 
-Default to serial mode. Agents can opt into queue concurrency, but completion order is not guaranteed and shared prompt/runner state needs deliberate handling. `ctx.done()` is synchronous in Python and releases the slot, not the worker coroutine. `await ctx.halt(value)` stops new dispatch without cancelling other agents. An external restart waits for the previous halt handler and workers to exit. Applications should wait on their own workflow signal rather than treating `start()` as a drain operation.
+Default to serial mode. Opt in with `AgentProcConfig(concurrent=True, concurrency=n)`. Hive Queue starts tasks FIFO and enforces the same in-flight limit for both automatic and manual dispatch. Completion order is unrestricted. Each invocation gets its own task context. Built-in runners isolate argv, output buffers, event parsers, and per-run stream observers, even when agents share one runner instance.
+
+Registered objects and the environment are still shared. The queue does not clone a prompt cache, custom runner state, or the filesystem. For agents that edit files concurrently, give each a separate workspace and a runner configured for it, or run them serially. Use synchronous `set_env()` updaters for shared read-modify-write steps.
+
+`ctx.done()` releases the slot, not the worker coroutine. Call it after awaiting the work you want the cap to cover. `await ctx.halt(value)` stops new dispatch without cancelling peers, and pending tasks stay queued. An external restart waits for the previous halt handler and workers to exit. Runner timeouts and host cancellation clean up child processes before the associated workers settle. Use an application-owned workflow signal instead of treating `start()` as a drain operation.
 
 ## Structured errors
 

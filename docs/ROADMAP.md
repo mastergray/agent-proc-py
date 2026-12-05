@@ -22,6 +22,10 @@ The structured streaming smoke test also passed on Claude Code `2.1.336` using `
 
 Codex CLI `0.172.0` passed buffered and structured smoke requests using the requested model ID `gpt-6-luna`. The tests ran with the read-only profile in a temporary directory, with a finite deadline. The structured check saw both a completed item and a completed turn and returned the final answer as text.
 
+## Concurrent workflow qualification
+
+The suite exercises overlapping agent calls with a hard two-slot limit and one shared streaming runner with isolated callbacks. It also verifies that a subprocess timeout halts dispatch, leaves its peer running, and lets the queue restart only after the peer exits following cancellation. Prompt tests cover overlapping edits and cache reset without introducing a second scheduler.
+
 ## How we test each layer
 
 - **Mock LLM responses** to test prompt composition, runner injection, delegation, retries, and halt values without depending on model behavior.

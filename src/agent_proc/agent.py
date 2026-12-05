@@ -15,7 +15,7 @@ from .runner import LLMRunner
 
 @dataclass(slots=True)
 class AgentProcConfig(HiveQueueConfig):
-    """Queue options plus runner and prompt registries retained by reference."""
+    """Hive Queue dispatch options plus shared runner and prompt registries."""
 
     runners: MutableMapping[str, LLMRunner] = field(default_factory=dict)
     prompts: MutableMapping[str, LLMPrompt] = field(default_factory=dict)
@@ -65,7 +65,11 @@ AgentFunction: TypeAlias = Callable[[AgentContext], Awaitable[None]]
 
 
 class AgentProc(HiveQueue):
-    """Bind named agents to runners and reusable prompts."""
+    """Bind named agents to runners and prompts, using Hive Queue for scheduling.
+
+    Dispatch is serial by default. With concurrency enabled, callbacks get
+    distinct task contexts but still share the registered runner and prompt objects.
+    """
 
     def __init__(self, config: HiveQueueConfig | None = None) -> None:
         config = config if config is not None else AgentProcConfig()
