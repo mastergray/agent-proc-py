@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-proc-py"
+version = "0.1.0.dev0"
+description = "Typed prompt construction, CLI runners, and named-agent orchestration"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "mastergray"}]
+dependencies = [
+    "hive-queue-py @ git+https://github.com/mastergray/hive-queue-py.git@65e2b7798605651e637dffee8b236bf17f81fe6e",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agent_proc = ["py.typed"]
