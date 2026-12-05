@@ -16,6 +16,23 @@ You can also install a locally built `agent_proc_py-1.0.0-py3-none-any.whl`. Ins
 
 When using `uv` to resolve the wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `1.0.0` and supplies a matching `constraints.txt`.
 
+## How to use a cloned checkout
+
+With Git and Python 3.11 or newer, clone the repo and install it in a virtual environment.
+
+```sh
+git clone https://github.com/mastergray/agent-proc-py.git
+cd agent-proc-py
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -c "from agent_proc import AgentProc; print('Ready')"
+```
+
+The `.` refers to your Agent Proc checkout. The `-e` makes the install editable, so changes to the Python source take effect without reinstalling. Pip reads the dependencies from `pyproject.toml` and fetches `hive-queue-py` from its pinned GitHub commit. You don't need a separate Hive Queue checkout or a `requirements.txt`.
+
+Once the import check prints `Ready`, copy the [example without an LLM](#example-without-an-llm) into `example.py` and run `python example.py` in the same terminal. It runs a planner-to-reviewer workflow without a Claude or Codex login.
+
 ## How it fits together
 
 You can use any layer independently. A template substitutes values in a string. A prompt records operations and renders them when you call `await prompt.run(runner)`. A runner starts a subprocess and returns its final output, with optional events along the way. `AgentProc` is only needed when named agents should share runners or prompts and delegate work through Hive Queue.
