@@ -1,6 +1,7 @@
 """Prompt construction, CLI runners, and agent orchestration."""
 
 from .agent import AgentContext, AgentFunction, AgentProc, AgentProcConfig
+from .claude import ClaudeRunner, ClaudeRunnerConfig
 from .errors import AgentProcError, LLMPromptError, LLMPromptTemplateError, LLMRunnerError, LLMTokenMetricError
 from .prompt import LLMPrompt, LLMPromptOptions
 from .runner import LLMRunner, LLMRunnerConfig, LLMRunnerResult, LLMRunnerRunConfig
@@ -13,6 +14,8 @@ __all__ = [
     "AgentProc",
     "AgentProcConfig",
     "AgentProcError",
+    "ClaudeRunner",
+    "ClaudeRunnerConfig",
     "LLMPrompt",
     "LLMPromptError",
     "LLMPromptOptions",

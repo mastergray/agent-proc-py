@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. The first milestone includes prompt templates, a buffered command runner, and serial agent workflows. Streaming and vendor-specific adapters are later milestones in the [roadmap](docs/ROADMAP.md).
+A Python port of `ctg-ai-agent-proc` for constructing prompts, invoking command-line LLMs, and routing tasks to named agents through Hive Queue. The package supports prompt templates, buffered command execution, serial agent workflows, and a buffered Claude Code adapter. Streaming and the Codex adapter are later milestones in the [roadmap](docs/ROADMAP.md).
 
 ## Example without an LLM
 
@@ -61,6 +61,24 @@ For a real command, configure an executable and its argv with `LLMRunnerConfig`.
 
 See the [spec](docs/spec.md) for configuration, prompt caching, and error contracts.
 
+## Run with Claude Sonnet
+
+`ClaudeRunner` uses an installed, authenticated Claude Code CLI. Pass it to `LLMPrompt.run()` or register it with `AgentProc.runner()` in place of the fake runner.
+
+```python
+from agent_proc import ClaudeRunner, ClaudeRunnerConfig
+
+runner = ClaudeRunner(ClaudeRunnerConfig(model="sonnet", timeout_ms=45_000))
+```
+
+The adapter uses `--safe-mode --print --output-format text` and sends the prompt as the final positional argument. If you omit `model`, Claude Code chooses it. Pass a full model ID if you need reproducibility instead of the moving `sonnet` alias. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+
+The opt-in checks make three short calls, including a two-agent workflow. They use temporary working directories, disable tools and session persistence, and set per-call deadlines and budget caps. They can consume Claude usage. Set `AGENT_PROC_CLAUDE_MODEL` to override the default `sonnet` alias.
+
+```sh
+AGENT_PROC_LIVE_CLAUDE=1 python -m unittest discover -s tests -p 'test_claude_live.py' -v
+```
+
 ## Development
 
 Use Python 3.11 or newer. The dependency is pinned to the Hive Queue 0.1.0 release commit on GitHub. Installing from source requires Git and access to GitHub, but the default tests do not need network access, vendor CLIs, or credentials once the package is installed.
@@ -72,4 +90,4 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-The suite uses fake runner responses and controlled local child commands. It does not send prompts to a live model.
+The default suite uses fake runner responses and controlled local child commands. It does not send prompts to a live model.

@@ -82,7 +82,7 @@ class LLMRunner:
         try:
             await capture_process(
                 self._command,
-                (*self._args, *args, prompt),
+                (*self._args, *args, *self._prompt_args(prompt)),
                 cwd=self._cwd,
                 env=self._env,
                 timeout=self._timeout,
@@ -103,6 +103,9 @@ class LLMRunner:
             cause = RuntimeError(f"Process exited with status {capture.returncode}")
             raise self._command_failed(capture, cause) from cause
         return LLMRunnerResult(capture.stdout.decode(errors="replace"), capture.stderr.decode(errors="replace"))
+
+    def _prompt_args(self, prompt: str) -> tuple[str, ...]:
+        return (prompt,)
 
     async def token_count(self, text: str) -> int:
         """Return the configured metric's token estimate."""

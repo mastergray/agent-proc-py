@@ -1,6 +1,6 @@
 # Agent Proc for Python
 
-**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. Vendor adapters and streaming remain proposed for later milestones.
+**Status:** Port specification. The v0.1.0 milestone covers prompt construction, buffered execution, and serial agent workflows. v0.2.0 adds the buffered Claude adapter. Structured streaming and the Codex adapter remain later milestones.
 
 Port `ctg-ai-agent-proc` as a typed Python library with three layers. **Runners** invoke an LLM CLI and handle subprocess I/O. **Prompts** lazily build text for a runner. **Agent Proc** binds named agents to runners and prompts and delegates scheduling to `hive-queue-py`.
 
@@ -17,7 +17,7 @@ See the [roadmap](ROADMAP.md) for version milestones through `1.0.0`.
 
 | Layer | Proposed public surface |
 | --- | --- |
-| Runner | `LLMRunner`, `ClaudeRunner`, `CodexRunner`, `LLMRunnerConfig`, `LLMRunnerRunConfig`, `LLMRunnerResult`, and `LLMRunnerError` |
+| Runner | `LLMRunner`, `ClaudeRunner`, `ClaudeRunnerConfig`, `LLMRunnerConfig`, `LLMRunnerRunConfig`, `LLMRunnerResult`, and `LLMRunnerError`. `CodexRunner` is planned for a later milestone. |
 | Streaming | `LLMRunnerStreamEvent`, `LLMRunnerOutputEvent`, `ClaudeRunnerEvent`, `CodexRunnerEvent`, plus typed mode, stream, and handler aliases |
 | Token measurement | `LLMTokenMetric`, `LLMTokenMetricError` |
 | Prompts | `LLMPrompt`, `LLMPromptOptions`, `LLMPromptTemplate`, `LLMPromptTemplateConfig`, `LLMPromptTemplateOptions`, and the distinct prompt and template error classes |
@@ -48,7 +48,9 @@ Support `init(...)` class factories where the corresponding TypeScript class has
 
 ### Concrete adapters and streaming
 
-`ClaudeRunner` and `CodexRunner` default to `claude` and `codex`. Use separate adapter-owned argv profiles for plain-text and structured runs. Preserve the reference ordering for supported CLI versions and freeze the tested profiles in adapter fixtures. The exact profiles to support at first release need review. Do not treat the TypeScript checkout's historical vendor flags as a claim about every installed version.
+`ClaudeRunner` defaults to command `claude`. The buffered profile uses `--safe-mode --print --output-format text`. `ClaudeRunnerConfig.model` optionally adds `--model` with a nonempty alias or ID before constructor and per-run args. Omitting it defers to CLI model selection. The adapter puts an option terminator immediately before the final prompt so prompt text starting with a hyphen stays positional.
+
+The eventual `CodexRunner` defaults to `codex`. Both adapters will own their structured-mode argv separately from plain text. Preserve the argv order for supported CLI versions and freeze tested profiles in fixtures. The source checkout's historical vendor flags are not a compatibility claim for every CLI version.
 
 - **Raw mode** emits `LLMRunnerOutputEvent` values with source runner name, stream name (`stdout` or `stderr`), and a text chunk. Chunk boundaries and relative ordering across pipes are not contractual.
 - **Events mode** lets vendor adapters select their structured CLI modes and parse newline-delimited JSON. Buffer incomplete lines across reads, account for the last line without a newline, and ignore malformed lines as events without losing raw diagnostics. Emit typed vendor events with original payload and optional event type. Use the final assistant text as `result` when the recognized schema supplies it. Otherwise fall back to captured stdout.
@@ -120,7 +122,7 @@ Write hermetic `unittest` tests before production code, using `IsolatedAsyncioTe
 
 ## Follow-ups after the first milestone
 
-- **CLI compatibility baseline.** During the first live milestone, choose supported tool versions and explicit default argv profiles. Freeze fixture expectations for those versions, while keeping credentials and live comparisons opt-in.
+- **Streaming compatibility.** The [roadmap](ROADMAP.md#buffered-claude-qualification) records the buffered Claude qualification. Freeze structured stream fixtures separately and keep live comparisons opt-in.
 
 ### Reference verification notes
 

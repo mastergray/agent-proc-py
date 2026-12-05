@@ -12,6 +12,10 @@ This roadmap takes the port from a tested serial workflow to a stable `1.0.0` AP
 | `v0.9.0` | Release candidate. | A small consumer project can pin and install the wheel, run a mocked workflow, and use the documented API without private imports. Review renamed Python methods, error contracts, supported environments, and the first-release documentation. |
 | `v1.0.0` | Stable public API. | All release-candidate checks pass on the documented Python and POSIX targets. Tag the verified commit and document compatibility, supported runner profiles, process limits, and the opt-in live-test procedure. |
 
+## Buffered Claude qualification
+
+Claude Code `2.1.336` passed the buffered smoke test and the two-agent planner-to-reviewer test using the requested model alias `sonnet`. The tests used the adapter's safe-mode text profile, with tools disabled, a temporary working directory, and explicit time and budget limits. Buffered text does not report the resolved model ID, so this check qualifies the alias and CLI profile rather than a specific model snapshot.
+
 ## How we test each layer
 
 - **Mock LLM responses** to test prompt composition, runner injection, delegation, retries, and halt values without depending on model behavior.
