@@ -6,19 +6,23 @@ Agent Proc is a Python library for composing prompts, running command-line LLMs,
 
 Agent Proc requires Python 3.11 or newer and targets POSIX. Release checks cover Linux on Python 3.11 and 3.12. Windows launchers are outside the supported scope.
 
-Install the tagged release from GitHub. The distribution is named `agent-proc-py`, and its Python import is `agent_proc`.
+Both install paths use Git to fetch `hive-queue-py` from the GitHub commit pinned in `pyproject.toml`. You'll need Git installed and access to that repo. You don't need a separate Hive Queue checkout or a `requirements.txt`.
+
+### Use In A Project
+
+Install the tagged release in your project's Python environment. There's no need to clone the Agent Proc repo. The distribution is named `agent-proc-py`, and its Python import is `agent_proc`.
 
 ```sh
 python -m pip install "agent-proc-py @ git+https://github.com/mastergray/agent-proc-py.git@v1.0.0"
 ```
 
-You can also install a locally built `agent_proc_py-1.0.0-py3-none-any.whl`. Installation requires Git and access to the pinned Hive Queue repository. Once installed, prompt, queue, and fake-runner workflows work offline. Live requests need the corresponding authenticated Claude Code or Codex CLI. See the [changelog](CHANGELOG.md) for release details.
+You can also install a locally built `agent_proc_py-1.0.0-py3-none-any.whl`. See the [changelog](CHANGELOG.md) for release details.
 
 When using `uv` to resolve the wheel as a dependency of another project through `--find-links`, supply the pinned Hive Queue Git source as a direct requirement or constraint. The [independent consumer fixture](tests/fixtures/release_consumer) pins Agent Proc to `1.0.0` and supplies a matching `constraints.txt`.
 
-## How to use a cloned checkout
+### Run The Examples
 
-With Git and Python 3.11 or newer, clone the repo and install it in a virtual environment.
+If you've already installed the release, skip straight to the [Quickstart](#quickstart). To try the examples while exploring or editing Agent Proc's source, clone the repo and install it in editable mode. If you've already cloned it, start from the repo root and skip the first two commands.
 
 ```sh
 git clone https://github.com/mastergray/agent-proc-py.git
@@ -26,16 +30,25 @@ cd agent-proc-py
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
+```
+
+The `.` refers to your Agent Proc checkout. The `-e` makes the install editable, so changes to the Python source take effect without reinstalling.
+
+## Quickstart
+
+After either install, check that Python can import Agent Proc.
+
+```sh
 python -c "from agent_proc import AgentProc; print('Ready')"
 ```
 
-The `.` refers to your Agent Proc checkout. The `-e` makes the install editable, so changes to the Python source take effect without reinstalling. Pip reads the dependencies from `pyproject.toml` and fetches `hive-queue-py` from its pinned GitHub commit. You don't need a separate Hive Queue checkout or a `requirements.txt`.
+Once the import check prints `Ready`, copy the [example without an LLM](#example-without-an-llm) into `example.py` and run `python example.py` in the same terminal. It runs a planner-to-reviewer workflow offline. Live requests need the corresponding authenticated Claude Code or Codex CLI.
 
-Once the import check prints `Ready`, copy the [example without an LLM](#example-without-an-llm) into `example.py` and run `python example.py` in the same terminal. It runs a planner-to-reviewer workflow without a Claude or Codex login.
+## How This Works
 
-## How it fits together
+For a single request, use a **prompt** and a **runner**. The prompt prepares the text you want to send. You can use an optional **template** to fill in blanks, turning `Review [[topic]]` into `Review the release notes`. Calling `await prompt.run(runner)` sends the finished text through the runner, which invokes a command such as Claude Code or Codex and returns its output.
 
-You can use any layer independently. A template substitutes values in a string. A prompt records operations and renders them when you call `await prompt.run(runner)`. A runner starts a subprocess and returns its final output, with optional events along the way. `AgentProc` is only needed when named agents should share runners or prompts and delegate work through Hive Queue.
+Add **`AgentProc`** when work needs to pass between named agents. For example, a planner can create a plan and hand it off to a reviewer. `AgentProc` uses Hive Queue to route the work to the reviewer.
 
 ## Example without an LLM
 
@@ -186,17 +199,25 @@ proc = AgentProc(AgentProcConfig(concurrent=True, concurrency=2))
 
 Halt stops new dispatch and preserves pending tasks. It does not cancel agents that already started, and restart waits for them to exit. Set deadlines on CLI runners when a hung subprocess must not hold up restart indefinitely.
 
-## Run with Claude Sonnet
+## Run With Real LLMs
 
-`ClaudeRunner` uses an installed, authenticated Claude Code CLI. Pass it to `LLMPrompt.run()` or register it with `AgentProc.runner()` in place of the fake runner.
+Install and sign in to the CLI you want to use. Each example picks a model explicitly, but you can omit `model` to let the CLI choose. To use either runner in the planner-to-reviewer workflow above, register it in place of the fake runner.
+
+### Claude Code
+
+This example uses Claude Sonnet through Claude Code's `sonnet` alias.
 
 ```python
-from agent_proc import ClaudeRunner, ClaudeRunnerConfig
+import asyncio
+
+from agent_proc import ClaudeRunner, ClaudeRunnerConfig, LLMPrompt
 
 runner = ClaudeRunner(ClaudeRunnerConfig(model="sonnet", timeout_ms=45_000))
+result = asyncio.run(LLMPrompt("Explain what a task queue does in one sentence.").run(runner))
+print(result.result)
 ```
 
-The adapter uses `--safe-mode --print --output-format text` and sends the prompt as the final positional argument. If you omit `model`, Claude Code chooses it. Pass a full model ID if you need reproducibility instead of the moving `sonnet` alias. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
+The adapter uses `--safe-mode --print --output-format text` and sends the prompt as the final positional argument. Pass a full model ID if you need reproducibility instead of the moving `sonnet` alias. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference)
 
 The opt-in checks make three short calls, including a two-agent workflow. They use temporary working directories, disable tools and session persistence, and set per-call deadlines and budget caps. They can consume Claude usage. Set `AGENT_PROC_CLAUDE_MODEL` to override the default `sonnet` alias.
 
@@ -204,14 +225,18 @@ The opt-in checks make three short calls, including a two-agent workflow. They u
 AGENT_PROC_LIVE_CLAUDE=1 python -m unittest discover -s tests -p 'test_claude_live.py' -v
 ```
 
-## Run with Codex Luna
+### Codex CLI
 
-`CodexRunner` uses the installed, authenticated Codex CLI. It runs `codex exec` with a read-only sandbox, no persisted session, and no ANSI color by default. Use `model="gpt-6-luna"` to select GPT-6 Luna, or omit `model` to let the CLI select it. [Codex non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) · [OpenAI model catalog](https://developers.openai.com/api/docs/models)
+This example uses GPT-6 Luna (`gpt-6-luna`) with Codex. The adapter runs `codex exec` with a read-only sandbox, no persisted session, and no ANSI color by default. [Codex non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) · [Codex models](https://learn.chatgpt.com/docs/models?surface=cli)
 
 ```python
-from agent_proc import CodexRunner, CodexRunnerConfig
+import asyncio
+
+from agent_proc import CodexRunner, CodexRunnerConfig, LLMPrompt
 
 runner = CodexRunner(CodexRunnerConfig(model="gpt-6-luna", timeout_ms=45_000))
+result = asyncio.run(LLMPrompt("Explain what a task queue does in one sentence.").run(runner))
+print(result.result)
 ```
 
 The opt-in check makes two short requests, one buffered and one structured, from a temporary directory. It can consume Codex usage and does not run by default. Set `AGENT_PROC_CODEX_MODEL` to override the test model.
